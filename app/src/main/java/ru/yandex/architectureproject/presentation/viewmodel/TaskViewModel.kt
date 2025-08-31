@@ -3,6 +3,7 @@ package ru.yandex.architectureproject.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -21,12 +22,14 @@ class TaskViewModel(
     private val _state = MutableStateFlow<TaskState>(TaskState.Loading)
     val state: StateFlow<TaskState> = _state.asStateFlow()
 
+    private val taskCompletionsJobs = mutableMapOf<Int, Job>()
+
     init {
         reduce(TaskAction.LoadTasks)
     }
 
     fun reduce(action: TaskAction) {
-        viewModelScope.launch {
+        val job = viewModelScope.launch {
             when (action) {
                 is TaskAction.LoadTasks -> loadTasks()
                 is TaskAction.AddTask -> addTaskUseCase(action.task)
@@ -38,6 +41,14 @@ class TaskViewModel(
                         incompleteTaskUseCase(action.taskId)
                     }
                 }
+            }
+        }
+
+        if (action is TaskAction.UpdateTaskStatus) {
+            if (action.isDone) {
+                taskCompletionsJobs[action.taskId] = job
+            } else {
+                taskCompletionsJobs[action.taskId]?.cancel()
             }
         }
 
